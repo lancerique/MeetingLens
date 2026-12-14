@@ -1,0 +1,26 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Confidential meeting data
+data/
+*.mp3
+*.mp4
+*.wav
+*.m4a
+
+# API keys and secrets
+.env
+.env.*
+!.env.example
+
+# Model weights
+models/
+.cache/
+
+# IDE and system files
+.vscode/
+.DS_Store
+Thumbs.db
+
