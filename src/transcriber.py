@@ -1,6 +1,9 @@
 
 from pathlib import Path
+
 from faster_whisper import WhisperModel
+from faster_whisper.audio import decode_audio
+
 from config import (
     MODEL_SIZE,
     DEVICE,
@@ -9,14 +12,21 @@ from config import (
     LANGUAGE,
     BEAM_SIZE,
     VAD_FILTER,
+    CPU_THREADS,
+    NUM_WORKERS
 )
 
 
 class Transcriber:
 
-    def __init__(self, model_size=MODEL_SIZE):
+    def __init__(
+        self,
+        model_size=MODEL_SIZE,
+        context_manager=None
+    ):
 
         self.model_size = model_size
+        self.context_manager = context_manager
 
         print(f"Loading Whisper model: {model_size}")
 
@@ -31,7 +41,7 @@ class Transcriber:
 
         print("Model loaded successfully.")
 
-    def transcribe(self, audio_path):
+    def transcribe(self, audio_path, checkpoint):
 
         audio_path = Path(audio_path)
 
@@ -40,43 +50,107 @@ class Transcriber:
                 f"Audio file not found: {audio_path}"
             )
 
-        print(f"Transcribing: {audio_path.name}")
+        # Decode the recording into a 16 kHz waveform.
+        sample_rate = 16000
 
-        segments, info = self.model.transcribe(
+        print(f"Decoding audio: {audio_path.name}")
+
+        audio = decode_audio(
             str(audio_path),
-            language=LANGUAGE,
-            beam_size=BEAM_SIZE,
-            vad_filter=VAD_FILTER
+            sampling_rate=sample_rate
         )
 
-        transcript = []
+        total_duration = len(audio) / sample_rate
 
-        for segment in segments:
+        # Recover the last successfully saved position.
+        resume_position = checkpoint.get_resume_position()
 
-            record = {
-                "id": segment.id,
-                "start": round(segment.start, 3),
-                "end": round(segment.end, 3),
-                "text": segment.text.strip(),
-                "avg_logprob": segment.avg_logprob
-            }
+        start_sample = min(
+            round(resume_position * sample_rate),
+            len(audio)
+        )
 
-            transcript.append(record)
+        # Convert the sample offset back to seconds.
+        offset = start_sample / sample_rate
+
+        remaining_audio = audio[start_sample:]
+
+        if offset > 0:
 
             print(
-                f"[{segment.start:.2f}s - "
-                f"{segment.end:.2f}s] "
-                f"{segment.text.strip()}",
-                flush=True
+                f"Resuming from {offset:.2f} seconds."
             )
+
+            print(
+                f"Recovered "
+                f"{len(checkpoint.get_segments())} segments."
+            )
+
+        initial_prompt = None
+        hotwords = None
+
+        if self.context_manager:
+
+            initial_prompt = (
+                self.context_manager.build_prompt()
+            )
+
+            hotwords = (
+                self.context_manager.build_hotwords()
+            )
+
+            if initial_prompt:
+                print("Context-aware transcription enabled.")
+
+        # Only process the remaining audio.
+        if len(remaining_audio) > 0:
+
+            segments, info = self.model.transcribe(
+                remaining_audio,
+                language=LANGUAGE,
+                beam_size=BEAM_SIZE,
+                vad_filter=VAD_FILTER,
+                initial_prompt=initial_prompt,
+                hotwords=hotwords
+            )
+
+            print("Transcription started.")
+
+            for segment in segments:
+
+                record = {
+                    "start": round(
+                        segment.start + offset, 3
+                    ),
+                    "end": round(
+                        segment.end + offset, 3
+                    ),
+                    "text": segment.text.strip(),
+                    "avg_logprob": segment.avg_logprob
+                }
+
+                # Persist before moving to the next segment.
+                checkpoint.append_segment(record)
+
+                print(
+                    f"[{record['start']:.2f}s - "
+                    f"{record['end']:.2f}s] "
+                    f"{record['text']}",
+                    flush=True
+                )
+
+        transcript = checkpoint.get_segments()
 
         return {
             "metadata": {
                 "file_name": audio_path.name,
                 "model": self.model_size,
-                "language": info.language,
-                "duration_seconds": info.duration,
-                "total_segments": len(transcript)
+                "device": DEVICE,
+                "compute_type": COMPUTE_TYPE,
+                "language": LANGUAGE,
+                "duration_seconds": total_duration,
+                "total_segments": len(transcript),
+                "resumed_from_seconds": offset
             },
             "segments": transcript
         }
