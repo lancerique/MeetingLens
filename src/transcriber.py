@@ -1,9 +1,14 @@
 
 from pathlib import Path
+from dataclasses import asdict
 
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
+
+from config import MODEL_DIR
+from execution_profiles import ExecutionProfile
 from progress_monitor import ProgressMonitor
+
 
 from config import (
     MODEL_SIZE,
@@ -20,24 +25,31 @@ from config import (
 
 class Transcriber:
 
+    
     def __init__(
         self,
-        model_size=MODEL_SIZE,
+        profile: ExecutionProfile,
         context_manager=None
     ):
 
-        self.model_size = model_size
+        self.profile = profile
+        self.model_size = profile.model
         self.context_manager = context_manager
 
-        print(f"Loading Whisper model: {model_size}")
+        print("\nInitialising Whisper model")
+        print(f"Model: {profile.model}")
+        print(f"Device: {profile.device}")
+        print(f"Compute type: {profile.compute_type}")
+        print(f"CPU threads: {profile.cpu_threads}")
+        print(f"Beam size: {profile.beam_size}")
 
         self.model = WhisperModel(
-            model_size,
-            device=DEVICE,
-            compute_type=COMPUTE_TYPE,
+            profile.model,
+            device=profile.device,
+            compute_type=profile.compute_type,
             download_root=str(MODEL_DIR),
-            cpu_threads=CPU_THREADS,
-            num_workers=NUM_WORKERS
+            cpu_threads=profile.cpu_threads,
+            num_workers=profile.num_workers
         )
 
         print("Model loaded successfully.")
@@ -130,13 +142,13 @@ class Transcriber:
 
                 segments, info = self.model.transcribe(
                     remaining_audio,
-                    language=LANGUAGE,
-                    beam_size=BEAM_SIZE,
-                    vad_filter=VAD_FILTER,
+                    language=self.profile.language,
+                    beam_size=self.profile.beam_size,
+                    vad_filter=self.profile.vad_filter,
                     initial_prompt=initial_prompt,
                     hotwords=hotwords
                 )
-
+                
                 for segment in segments:
 
                     record = {
@@ -170,21 +182,19 @@ class Transcriber:
 
         final_metrics = progress.get_metrics()
 
-
         transcript = checkpoint.get_segments()
 
         return {
             "metadata": {
                 "file_name": audio_path.name,
-                "model": self.model_size,
-                "device": DEVICE,
-                "compute_type": COMPUTE_TYPE,
-                "language": LANGUAGE,
+
+                # Effective execution configuration
+                **asdict(self.profile),
+
                 "duration_seconds": total_duration,
                 "total_segments": len(transcript),
                 "resumed_from_seconds": offset,
 
-                # Performance metrics
                 "transcription_stage_seconds": round(
                     final_metrics["elapsed_seconds"], 2
                 ),
@@ -199,3 +209,4 @@ class Transcriber:
             },
             "segments": transcript
         }
+
