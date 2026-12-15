@@ -3,6 +3,7 @@ from pathlib import Path
 
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
+from progress_monitor import ProgressMonitor
 
 from config import (
     MODEL_SIZE,
@@ -103,41 +104,72 @@ class Transcriber:
                 print("Context-aware transcription enabled.")
 
         # Only process the remaining audio.
-        if len(remaining_audio) > 0:
+        
+        # Initialise the progress monitor.
+        saved_segments = len(checkpoint.get_segments())
 
-            segments, info = self.model.transcribe(
-                remaining_audio,
-                language=LANGUAGE,
-                beam_size=BEAM_SIZE,
-                vad_filter=VAD_FILTER,
-                initial_prompt=initial_prompt,
-                hotwords=hotwords
-            )
+        progress = ProgressMonitor(
+            total_duration=total_duration,
+            resume_position=offset,
+            saved_segments=saved_segments,
+            refresh_interval=1.0
+        )
+
+        try:
 
             print("Transcription started.")
 
-            for segment in segments:
+            progress.update(
+                offset,
+                saved_segments,
+                force=True
+            )
 
-                record = {
-                    "start": round(
-                        segment.start + offset, 3
-                    ),
-                    "end": round(
-                        segment.end + offset, 3
-                    ),
-                    "text": segment.text.strip(),
-                    "avg_logprob": segment.avg_logprob
-                }
+            # Only process the remaining audio.
+            if len(remaining_audio) > 0:
 
-                # Persist before moving to the next segment.
-                checkpoint.append_segment(record)
-
-                print(
-                    f"[{record['start']:.2f}s - "
-                    f"{record['end']:.2f}s] "
-                    f"{record['text']}",
-                    flush=True
+                segments, info = self.model.transcribe(
+                    remaining_audio,
+                    language=LANGUAGE,
+                    beam_size=BEAM_SIZE,
+                    vad_filter=VAD_FILTER,
+                    initial_prompt=initial_prompt,
+                    hotwords=hotwords
                 )
+
+                for segment in segments:
+
+                    record = {
+                        "start": round(
+                            segment.start + offset, 3
+                        ),
+                        "end": round(
+                            segment.end + offset, 3
+                        ),
+                        "text": segment.text.strip(),
+                        "avg_logprob": segment.avg_logprob
+                    }
+
+                    # Persist the segment first.
+                    checkpoint.append_segment(record)
+
+                    saved_segments += 1
+
+                    # Report successfully persisted progress.
+                    progress.update(
+                        current_position=record["end"],
+                        saved_segments=saved_segments
+                    )
+
+            progress.finish()
+
+        finally:
+
+            # Ensure a clean terminal after an interruption.
+            progress.close()
+
+        final_metrics = progress.get_metrics()
+
 
         transcript = checkpoint.get_segments()
 
@@ -150,7 +182,20 @@ class Transcriber:
                 "language": LANGUAGE,
                 "duration_seconds": total_duration,
                 "total_segments": len(transcript),
-                "resumed_from_seconds": offset
+                "resumed_from_seconds": offset,
+
+                # Performance metrics
+                "transcription_stage_seconds": round(
+                    final_metrics["elapsed_seconds"], 2
+                ),
+
+                "audio_processed_this_run_seconds": round(
+                    final_metrics["newly_processed_seconds"], 2
+                ),
+
+                "processing_speed_x": round(
+                    final_metrics["speed"], 3
+                )
             },
             "segments": transcript
         }
