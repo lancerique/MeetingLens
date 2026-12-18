@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MeetingLens</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="icon" href="data:,">
+<script defer src="/assets/icons.js"></script>
+<script defer src="/assets/app.js"></script>
+</head>
+<body>
+<aside id="sidebar">
+<a class="brand" href="#home"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span>MeetingLens</a>
+<nav><a href="#home" data-nav="home"><b data-icon="layout-dashboard"></b>Home</a>
+<a href="#meetings" data-nav="meetings"><b data-icon="audio-lines"></b>Meetings</a>
+<a href="#notes" data-nav="notes"><b data-icon="notebook-text"></b>Notes</a></nav>
+<div class="foot"><button data-act="settings"><b data-icon="settings"></b>Settings</button>
+<button data-act="help"><b data-icon="circle-help"></b>Help</button>
+<div class="local"><b data-icon="hard-drive"></b>Stored on this device</div></div>
+</aside>
+<div id="shade" data-act="menu"></div>
+<div class="shell">
+<header>
+<button class="flat mobile" data-act="menu" aria-label="Toggle menu"><b data-icon="menu"></b></button>
+<div class="search"><b data-icon="search"></b><input id="search" autocomplete="off" type="search" placeholder="Search meetings and notes" aria-label="Search meetings and notes"><kbd>/</kbd></div>
+<div class="grow"></div>
+<button class="primary" id="new" data-act="new"><b data-icon="plus"></b>New meeting</button>
+<button class="avatar" title="Workspace settings" data-act="settings">NM</button>
+</header>
+<main id="main"></main>
+</div>
+<input type="file" id="file" accept=".mp3,.wav,.m4a,.mp4,.mov,.ogg,.webm,.flac,.aac" hidden>
+<dialog id="modal"></dialog>
+<div id="toast" role="status"></div>
+</body></html>

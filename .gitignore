@@ -3,6 +3,10 @@
 __pycache__/
 *.pyc
 
+.env
+.env.*
+!.env.example
+
 # Confidential meeting data
 data/
 *.mp3
