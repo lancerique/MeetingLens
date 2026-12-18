@@ -28,3 +28,22 @@ models/
 .DS_Store
 Thumbs.db
 
+
+# MeetingLens local environments
+.venv-lens/
+.venv-ui/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Confidential meeting data
+data/
+models/
+logs/
+*.log
